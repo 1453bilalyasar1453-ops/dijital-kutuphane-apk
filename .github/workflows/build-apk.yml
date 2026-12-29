@@ -36,7 +36,7 @@ jobs:
             "webDir": "www",
             "backgroundColor": "#14532d",
             "server": {
-              "url": "BURAYA_APPS_SCRIPT_LINKINI_YAPISTIR",
+              "url": "https://script.google.com/macros/s/AKfycbyO681Yv-RnYGrhXgyiMGym9-eN4ssfZrZ3s1fs6nOk2Z3uuFu-c9vs4fY6ZFqqai9_/exec",
               "cleartext": true
             },
             "plugins": {
