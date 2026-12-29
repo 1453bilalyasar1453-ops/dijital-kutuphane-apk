@@ -8,31 +8,46 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Java 17 Kur
+      - name: Depo Dosyalarini Cek (icon.png icin)
+        uses: actions/checkout@v4
+
+      - name: Java 21 Kur
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Node.js 20 Kur
+      - name: Node.js 22 Kur
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Capacitor ve Android Projesi Hazirla
+      - name: Capacitor, Simge ve Acilis Ekrani Hazirla
         run: |
           mkdir -p app && cd app
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/splash-screen
+          npm install -D @capacitor/assets
 
           cat <<EOF > capacitor.config.json
           {
             "appId": "com.dijitalkutuphane.app",
             "appName": "Dijital Kütüphane",
             "webDir": "www",
+            "backgroundColor": "#14532d",
             "server": {
-              "url": "https://script.google.com/macros/s/AKfycbyO681Yv-RnYGrhXgyiMGym9-eN4ssfZrZ3s1fs6nOk2Z3uuFu-c9vs4fY6ZFqqai9_/exec",
+              "url": "BURAYA_APPS_SCRIPT_LINKINI_YAPISTIR",
               "cleartext": true
+            },
+            "plugins": {
+              "SplashScreen": {
+                "launchShowDuration": 3000,
+                "launchAutoHide": true,
+                "backgroundColor": "#14532d",
+                "androidSplashResourceName": "splash",
+                "showSpinner": true,
+                "spinnerColor": "#ffffff"
+              }
             }
           }
           EOF
@@ -42,23 +57,87 @@ jobs:
           <!DOCTYPE html>
           <html lang="tr">
           <head><meta charset="UTF-8"><title>Dijital Kütüphane</title></head>
-          <body style="background:#115e59;color:white;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;font-family:sans-serif;">
+          <body style="background:#14532d;color:white;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;font-family:sans-serif;">
             <h2>Yükleniyor...</h2>
           </body>
           </html>
           EOF
 
           npx cap add android
+
+          # icon.png yuklendiyse otomatik simge ve acilis ekrani uret
+          if [ -f ../icon.png ]; then
+            mkdir -p assets
+            cp ../icon.png assets/icon-only.png
+            cp ../icon.png assets/icon-foreground.png
+            cp ../icon.png assets/splash.png
+            cp ../icon.png assets/splash-dark.png
+            npx capacitor-assets generate --android \
+              --iconBackgroundColor '#14532d' \
+              --splashBackgroundColor '#14532d' \
+              --splashBackgroundColorDark '#0f172a'
+          fi
+
           npx cap sync android
 
-      - name: APK Derle
+          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
+          cat <<'JAVAEOF' > "$MAIN_ACT"
+          package com.dijitalkutuphane.app;
+
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  this.bridge.getWebView().setBackgroundColor(Color.parseColor("#14532d"));
+                  WebSettings settings = this.bridge.getWebView().getSettings();
+                  settings.setSupportZoom(true);
+                  settings.setBuiltInZoomControls(true);
+                  settings.setDisplayZoomControls(false);
+              }
+          }
+          JAVAEOF
+
+      - name: Imza Anahtari (Keystore) Olustur ve Release Ayarla
+        run: |
+          cd app/android
+          keytool -genkey -v -keystore release.keystore -alias kutuphane \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass 123456 -keypass 123456 \
+            -dname "CN=Dijital Kutuphane, OU=App, O=DKP, L=Ankara, S=TR, C=TR"
+
+          cat <<EOF >> app/build.gradle
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file('../release.keystore')
+                      storePassword '123456'
+                      keyAlias 'kutuphane'
+                      keyPassword '123456'
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+          }
+          EOF
+
+      - name: Imzali Release APK Derle
         run: |
           cd app/android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
       - name: APK Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: Dijital-Kutuphane-APK
-          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          name: Dijital-Kutuphane-Release-APK
+          path: app/android/app/build/outputs/apk/release/app-release.apk
