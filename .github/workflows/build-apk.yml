@@ -1,0 +1,64 @@
+name: Build Dijital Kutuphane APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Java 17 Kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Node.js 20 Kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Capacitor ve Android Projesi Hazirla
+        run: |
+          mkdir -p app && cd app
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+
+          cat <<EOF > capacitor.config.json
+          {
+            "appId": "com.dijitalkutuphane.app",
+            "appName": "Dijital Kütüphane",
+            "webDir": "www",
+            "server": {
+              "url": "https://script.google.com/macros/s/AKfycbyO681Yv-RnYGrhXgyiMGym9-eN4ssfZrZ3s1fs6nOk2Z3uuFu-c9vs4fY6ZFqqai9_/exec",
+              "cleartext": true
+            }
+          }
+          EOF
+
+          mkdir -p www
+          cat <<EOF > www/index.html
+          <!DOCTYPE html>
+          <html lang="tr">
+          <head><meta charset="UTF-8"><title>Dijital Kütüphane</title></head>
+          <body style="background:#115e59;color:white;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;font-family:sans-serif;">
+            <h2>Yükleniyor...</h2>
+          </body>
+          </html>
+          EOF
+
+          npx cap add android
+          npx cap sync android
+
+      - name: APK Derle
+        run: |
+          cd app/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: APK Yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dijital-Kutuphane-APK
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
